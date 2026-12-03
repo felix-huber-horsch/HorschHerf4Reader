@@ -1,8 +1,7 @@
-using System.IO;
-using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using HorschHerf4Reader.Settings;
 using Microsoft.Win32;
 using SpColor = ScottPlot.Color;
 
@@ -18,9 +17,6 @@ public static class Theme
 {
     public static bool IsDark { get; private set; }
     public static event Action? Changed;
-
-    private static readonly string SettingsPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "HorschHerf4Reader", "settings.json");
 
     // app colours: key → (light, dark)
     private static readonly Dictionary<string, (string Light, string Dark)> Brushes = new()
@@ -64,17 +60,13 @@ public static class Theme
     /// <summary>Called once at startup: saved choice, otherwise the Windows app theme.</summary>
     public static void Initialize()
     {
-        bool dark;
-        try
+        bool dark = AppSettings.Theme switch
         {
-            var json = JsonDocument.Parse(File.ReadAllText(SettingsPath));
-            dark = json.RootElement.GetProperty("theme").GetString() == "dark";
-        }
-        catch
-        {
-            dark = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
-                "AppsUseLightTheme", 1) is int v && v == 0;
-        }
+            "dark" => true,
+            "light" => false,
+            _ => Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                     "AppsUseLightTheme", 1) is int v && v == 0,
+        };
         Apply(dark, save: false);
     }
 
@@ -114,8 +106,7 @@ public static class Theme
         {
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
-                File.WriteAllText(SettingsPath, JsonSerializer.Serialize(new { theme = dark ? "dark" : "light" }));
+                AppSettings.Theme = dark ? "dark" : "light";
             }
             catch { /* not being able to remember the choice is not worth an error */ }
         }

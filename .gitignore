@@ -7,3 +7,6 @@ obj/
 # measurement data and exports stay local (repo is public)
 *.herf4
 *.csv
+*.db
+*.sqlite
+*.sqlite3

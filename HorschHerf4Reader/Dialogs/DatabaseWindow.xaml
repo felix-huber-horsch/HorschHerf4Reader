@@ -1,0 +1,38 @@
+<Window x:Class="HorschHerf4Reader.Dialogs.DatabaseWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Evaluation database" Icon="/Data/Horsch.ico" Width="640" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize" ShowInTaskbar="False"
+        Background="{DynamicResource AppBg}" Foreground="{DynamicResource Text}" FontFamily="Segoe UI" FontSize="13">
+    <StackPanel Margin="20">
+        <TextBlock Text="SQLite database for saved evaluations" FontWeight="SemiBold" Margin="0,0,0,4"/>
+        <TextBlock Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,0,0,10"
+                   Text="Pick an existing database (e.g. one a colleague gave you) or type / choose a new file name to create one. The choice is stored for your user only."/>
+
+        <DockPanel>
+            <Button DockPanel.Dock="Right" Content="Browse…" Click="Browse_Click" Margin="8,0,0,0"/>
+            <TextBox x:Name="PathBox" TextChanged="PathBox_TextChanged"/>
+        </DockPanel>
+        <TextBlock x:Name="StateText" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"/>
+
+        <Border BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0" Margin="0,14,0,0" Padding="0,10,0,0">
+            <StackPanel>
+                <TextBlock FontSize="12" Foreground="{DynamicResource Muted}" TextWrapping="Wrap">
+                    <Run Text="Default from appsettings.json:"/>
+                    <Run x:Name="DefaultPathRun"/>
+                </TextBlock>
+                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                    <Button Content="Use default" Click="UseDefault_Click" Margin="0,0,8,0"/>
+                    <Button Content="Show in Explorer" Click="ShowInExplorer_Click"
+                            ToolTip="Open the folder of the database, e.g. to copy the file for a colleague"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+            <Button x:Name="OkButton" Content="Use this database" IsDefault="True" Click="Ok_Click" MinWidth="90" Margin="0,0,8,0"
+                    Style="{DynamicResource AccentButtonStyle}"/>
+            <Button Content="Cancel" IsCancel="True" MinWidth="90"/>
+        </StackPanel>
+    </StackPanel>
+</Window>

@@ -75,10 +75,14 @@
                 <Button DockPanel.Dock="Left" x:Name="ExportButton" Content="Export CSV…" Click="Export_Click" IsEnabled="False"/>
                 <Button DockPanel.Dock="Left" x:Name="RemoveButton" Content="Remove" Click="Remove_Click" IsEnabled="False"/>
                 <Button DockPanel.Dock="Left" Content="Clear all" Click="Clear_Click"/>
+                <Rectangle DockPanel.Dock="Left" Width="1" Height="22" Fill="{DynamicResource HeaderDivider}" Margin="8,0,14,0"/>
+                <Button DockPanel.Dock="Left" x:Name="SaveEvaluationButton" Content="Save evaluation…" Click="SaveEvaluation_Click" IsEnabled="False"
+                        ToolTip="Save the selected file(s) incl. all data, name, comment and view to the database"/>
+                <Button DockPanel.Dock="Left" Content="Evaluations…" Click="Evaluations_Click"
+                        ToolTip="Open or delete saved evaluations"/>
                 <Button DockPanel.Dock="Right" x:Name="ThemeToggleButton" Click="ThemeToggle_Click" Margin="16,0,0,0"
                         ToolTip="Switch between light and dark mode (remembered for next start)"/>
-                <TextBlock DockPanel.Dock="Right" Foreground="#9CA3AF" VerticalAlignment="Center"
-                           Text="Drop .herf4 files or folders anywhere · Ctrl/Shift-click to compare files"/>
+                <Button DockPanel.Dock="Right" x:Name="DatabaseButton" Click="Database_Click"/>
             </DockPanel>
         </Border>
 
@@ -97,7 +101,7 @@
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled" KeyDown="FileList_KeyDown">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <StackPanel Margin="4,5" ToolTip="{Binding FilePath}">
+                                <StackPanel Margin="4,5" ToolTip="{Binding ToolTipText}">
                                     <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                                     <TextBlock Text="{Binding Summary}" FontSize="11" TextWrapping="Wrap">
                                         <TextBlock.Style>
@@ -144,6 +148,14 @@
                 <Border Grid.Row="0" Style="{StaticResource Card}" Padding="16,10" Margin="0,0,0,8">
                     <StackPanel>
                         <TextBlock x:Name="DetailTitle" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                        <!-- shown when the selected files come from one saved evaluation -->
+                        <Border x:Name="EvaluationBanner" Visibility="Collapsed" Margin="0,6,0,2" Padding="10,6" CornerRadius="5"
+                                Background="{DynamicResource PinBg}" BorderBrush="{DynamicResource PinBorder}" BorderThickness="1">
+                            <StackPanel>
+                                <TextBlock x:Name="EvaluationTitle" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock x:Name="EvaluationComment" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            </StackPanel>
+                        </Border>
                         <ItemsControl x:Name="FactsPanel" Margin="0,6,0,0">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
@@ -299,7 +311,7 @@
 
         <!-- Status bar -->
         <Border Grid.Row="2" Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0" Padding="12,4">
-            <TextBlock x:Name="StatusText" Foreground="{DynamicResource Muted}" Text="Ready"/>
+            <TextBlock x:Name="StatusText" Foreground="{DynamicResource Muted}" Text="Ready · drop .herf4 files or folders anywhere · Ctrl/Shift-click files to compare them"/>
         </Border>
     </Grid>
 </Window>

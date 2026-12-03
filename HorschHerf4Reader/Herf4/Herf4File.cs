@@ -93,6 +93,23 @@ public sealed class Herf4File
         return file;
     }
 
+    /// <summary>Rebuilds a measurement from stored data (e.g. a saved evaluation), without the original file.</summary>
+    public static Herf4File FromStored(string filePath, string infoText, int rateMs, int sampleCount,
+        DateTime? start, string device, IEnumerable<Herf4Channel> channels)
+    {
+        var file = new Herf4File
+        {
+            FilePath = filePath,
+            InfoText = infoText,
+            RateMs = rateMs,
+            SampleCount = sampleCount,
+            Start = start,
+            Device = device,
+        };
+        file.Channels.AddRange(channels);
+        return file;
+    }
+
     private void ReadSamples(byte[] data)
     {
         int n = SampleCount, nch = Channels.Count;

@@ -7,7 +7,10 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using HorschHerf4Reader.Dialogs;
 using HorschHerf4Reader.Herf4;
+using HorschHerf4Reader.Settings;
+using HorschHerf4Reader.Storage;
 using Microsoft.Win32;
 using ScottPlot;
 using Color = ScottPlot.Color;
@@ -48,6 +51,7 @@ public partial class MainWindow : Window
         StyleChart(TimePlot.Plot);
         StyleChart(BarPlot.Plot);
         UpdateThemeButton();
+        UpdateDatabaseButton();
         Theme.Changed += OnThemeChanged;
         Closed += (_, _) => Theme.Changed -= OnThemeChanged;
 
@@ -82,12 +86,12 @@ public partial class MainWindow : Window
         {
             foreach (var path in files)
             {
-                var existing = _files.FirstOrDefault(f => string.Equals(f.FilePath, path, StringComparison.OrdinalIgnoreCase));
+                var existing = _files.FirstOrDefault(f => string.Equals(f.Key, path, StringComparison.OrdinalIgnoreCase));
                 if (existing != null) _files.Remove(existing);   // re-dropping reloads the file
 
                 FileEntry entry;
-                try { entry = new FileEntry(path, Herf4File.Load(path), null); }
-                catch (Exception ex) { entry = new FileEntry(path, null, ex.Message); failed++; }
+                try { entry = new FileEntry(path, path, Herf4File.Load(path), null); }
+                catch (Exception ex) { entry = new FileEntry(path, path, null, ex.Message); failed++; }
                 _files.Add(entry);
                 added.Add(entry);
             }
@@ -167,6 +171,123 @@ public partial class MainWindow : Window
         }
     }
 
+    // ---------------------------------------------------------------- saved evaluations (SQLite)
+
+    private EvaluationStore? _store;
+
+    /// <summary>The store for the configured database; opened (and created) on first use.</summary>
+    private EvaluationStore GetStore()
+    {
+        if (_store == null || !string.Equals(_store.DatabasePath, AppSettings.DatabasePath, StringComparison.OrdinalIgnoreCase))
+            _store = new EvaluationStore(AppSettings.DatabasePath);
+        return _store;
+    }
+
+    private void UpdateDatabaseButton()
+    {
+        string path = AppSettings.DatabasePath;
+        // TextBlock, not a plain string: in button content '_' would be taken as an access key and disappear
+        DatabaseButton.Content = new TextBlock { Text = $"🗄  {Path.GetFileName(path)}" };
+        DatabaseButton.ToolTip = $"Evaluation database:\n{path}\n" +
+            (AppSettings.UserDatabasePath != null ? "(your own choice)" : "(default from appsettings.json)") +
+            "\n\nClick to choose another database, e.g. one a colleague gave you.";
+    }
+
+    private void Database_Click(object sender, RoutedEventArgs e)
+    {
+        if (new DatabaseWindow { Owner = this }.ShowDialog() != true) return;
+        _store = null;
+        UpdateDatabaseButton();
+        StatusText.Text = $"Using database {AppSettings.DatabasePath}";
+    }
+
+    private void SaveEvaluation_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selected.Count == 0) return;
+        EvaluationStore store;
+        try { store = GetStore(); }
+        catch (Exception ex)
+        {
+            ShowError("The evaluation database cannot be opened", ex, "Choose another one with the database button in the header.");
+            return;
+        }
+
+        string suggested = _selected.Count == 1
+            ? Path.GetFileNameWithoutExtension(_selected[0].FileName)
+            : $"Comparison of {_selected.Count} files";
+        var dlg = new SaveEvaluationWindow(suggested, _selected.Select(f => f.FileName).ToList(), store.DatabasePath) { Owner = this };
+        if (dlg.ShowDialog() != true) return;
+
+        var view = new ViewState(ChannelNames().Where(_hiddenChannels.Contains).ToList(), _pinnedTime);
+        Mouse.OverrideCursor = Cursors.Wait;
+        try
+        {
+            store.Save(dlg.EvaluationName, dlg.Comment, _selected, view);
+            StatusText.Text = $"Saved evaluation \"{dlg.EvaluationName}\" ({_selected.Count} file(s)) to {store.DatabasePath}";
+        }
+        catch (Exception ex) { ShowError("Saving the evaluation failed", ex); }
+        finally { Mouse.OverrideCursor = null; }
+    }
+
+    private void Evaluations_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new EvaluationsWindow { Owner = this };
+        bool ok = dlg.ShowDialog() == true;
+        UpdateDatabaseButton();   // the database may have been changed in the dialog
+        if (!ok || dlg.SelectedId is not long id || dlg.Store is not { } store) return;
+
+        Mouse.OverrideCursor = Cursors.Wait;
+        try { OpenEvaluation(store.Load(id), store.DatabasePath); }
+        catch (Exception ex) { ShowError("Opening the evaluation failed", ex); }
+        finally { Mouse.OverrideCursor = null; }
+    }
+
+    private void OpenEvaluation(LoadedEvaluation ev, string databasePath)
+    {
+        var added = new List<FileEntry>();
+        for (int i = 0; i < ev.Files.Count; i++)
+        {
+            string key = $"db|{databasePath}|{ev.Summary.Id}|{i}";
+            var existing = _files.FirstOrDefault(f => string.Equals(f.Key, key, StringComparison.OrdinalIgnoreCase));
+            if (existing != null) _files.Remove(existing);   // opening again replaces it
+            var entry = new FileEntry(key, ev.Files[i].FilePath, ev.Files[i], null, ev.Summary, databasePath);
+            _files.Add(entry);
+            added.Add(entry);
+        }
+
+        // restore the saved view: hidden channels, then (after the selection rebuilt the chart) the pinned time
+        foreach (var name in ev.Files.SelectMany(f => f.Channels).Select(c => c.Name).Distinct())
+        {
+            if (ev.View.HiddenChannels.Contains(name)) _hiddenChannels.Add(name); else _hiddenChannels.Remove(name);
+        }
+        FileList.SelectedItems.Clear();
+        foreach (var a in added) FileList.SelectedItems.Add(a);
+        if (ev.View.PinnedTime is double t) SetPin(t);
+
+        StatusText.Text = $"Opened evaluation \"{ev.Summary.Name}\" ({ev.Files.Count} file(s), saved " +
+                          $"{ev.Summary.CreatedAt:dd.MM.yyyy HH:mm} by {ev.Summary.CreatedBy})";
+    }
+
+    /// <summary>Shows name and comment when all selected files come from the same saved evaluation.</summary>
+    private void UpdateEvaluationBanner(List<FileEntry> entries)
+    {
+        var evals = entries.Select(e => e.Evaluation).Distinct().ToList();
+        if (evals is [{ } ev])
+        {
+            EvaluationTitle.Text = $"🗄  {ev.Name}   ·   saved {ev.CreatedAt:dd.MM.yyyy HH:mm} by {ev.CreatedBy}";
+            EvaluationComment.Text = ev.Comment;
+            EvaluationComment.Visibility = string.IsNullOrWhiteSpace(ev.Comment) ? Visibility.Collapsed : Visibility.Visible;
+            EvaluationBanner.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            EvaluationBanner.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void ShowError(string title, Exception ex, string? hint = null) =>
+        MessageBox.Show(this, ex.Message + (hint != null ? "\n\n" + hint : ""), title, MessageBoxButton.OK, MessageBoxImage.Error);
+
     // ---------------------------------------------------------------- selection → views
 
     private void FileList_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -176,6 +297,8 @@ public partial class MainWindow : Window
 
         RemoveButton.IsEnabled = entries.Count > 0;
         ExportButton.IsEnabled = _selected.Count > 0;
+        SaveEvaluationButton.IsEnabled = _selected.Count > 0;
+        UpdateEvaluationBanner(entries);
 
         bool show = _selected.Count > 0;
         DetailView.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
@@ -708,16 +831,26 @@ public partial class MainWindow : Window
     private sealed record StatRow(string File, string Letter, string Name, string Unit, string Range,
         double Min, double Mean, double Max, double StdDev, string Deviation);
 
-    private sealed class FileEntry(string path, Herf4File? file, string? error)
+    /// <summary>An entry in the file list: a .herf4 file from disk or a measurement from a saved evaluation.</summary>
+    private sealed class FileEntry(string key, string filePath, Herf4File? file, string? error,
+        EvaluationSummary? evaluation = null, string? databasePath = null)
     {
-        public string FilePath { get; } = path;
+        /// <summary>Identity in the list: the file path, or database + evaluation + position.</summary>
+        public string Key { get; } = key;
+        public string FilePath { get; } = filePath;
         public string FileName => Path.GetFileName(FilePath);
         public Herf4File? File { get; } = file;
         public string? Error { get; } = error;
+        public EvaluationSummary? Evaluation { get; } = evaluation;
 
         public string Summary => File is { } f
-            ? $"{f.Start:dd.MM.yyyy HH:mm:ss} · {f.DurationSeconds:0.##} s · {f.Channels.Count} ch."
+            ? (Evaluation is { } ev ? $"🗄 {ev.Name} · " : "") +
+              $"{f.Start:dd.MM.yyyy HH:mm:ss} · {f.DurationSeconds:0.##} s · {f.Channels.Count} ch."
             : $"⚠ {Error}";
+
+        public string ToolTipText => Evaluation is { } e
+            ? $"From saved evaluation \"{e.Name}\" ({e.CreatedAt:dd.MM.yyyy HH:mm}, {e.CreatedBy})\nDatabase: {databasePath}\nOriginal file: {FilePath}"
+            : FilePath;
 
         public bool HasError => File == null;
     }
